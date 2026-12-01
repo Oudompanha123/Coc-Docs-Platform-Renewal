@@ -179,6 +179,10 @@ class SecurityRulesTest {
 
     @MockitoBean com.coc.docs.axrenewal.AxRenewalService axRenewalService;
 
+    // AxRenewalController's source-archive upload/download (ADR-119) — mocked
+    // like AxRenewalService: this class tests the route policy, not storage.
+    @MockitoBean com.coc.docs.axrenewal.AxRenewalSourceService axRenewalSourceService;
+
     // AnnouncementController and AdminAnnouncementController are in this
     // slice (ADR-098). Mocked for the same reason as the rest: this class
     // asserts which routes the chain admits; AnnouncementServiceTest owns
