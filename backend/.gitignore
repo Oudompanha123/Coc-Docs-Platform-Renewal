@@ -32,3 +32,6 @@ env.*.local
 
 # Git Bash / Cygwin crash dumps
 *.stackdump
+
+# Uploaded files when FILE_SERVER_PATH is relative (backend/.env.example)
+uploads/
