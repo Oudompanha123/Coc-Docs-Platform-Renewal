@@ -55,6 +55,15 @@ ENV JAVA_OPTS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError"
 # a persistent disk here, or point FILE_SERVER_PATH at one, to keep uploads.
 ENV FILE_SERVER_PATH=/app/uploads
 
+# application.yml defaults spring.profiles.active to `dev`, which is right for a
+# developer's machine and wrong for a deployment: dev logs every SQL statement
+# and every security decision at DEBUG (logback-spring.xml), serves Swagger UI
+# publicly (DevApiDocsSecurityConfig) and overrides the Secure cookie flag
+# (application-dev.yml). On a small instance the DEBUG logging alone is a large
+# share of each request's CPU. Any non-dev profile name gets the base config;
+# the host's own SPRING_PROFILES_ACTIVE setting still wins over this.
+ENV SPRING_PROFILES_ACTIVE=prod
+
 # exec so the JVM is pid 1 and receives SIGTERM directly. The folder is passed
 # as a system property so it binds to file.server-path exactly.
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dfile.server-path=\"$FILE_SERVER_PATH\" -jar /app/app.jar"]

@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { fetchNavStructureOrThrow, type NavProduct } from "./nav-api";
-import { computeProductStats, computeRecentDocs, type ContentDocRow } from "./content-stats";
+import {
+  computeProductStats,
+  computeRecentDocs,
+  savedSlugsOncePerProduct,
+  type ContentDocRow,
+} from "./content-stats";
 import type { StatCardData } from "@/lib/mock/overview";
 
 export type ProductStatsState =
@@ -29,7 +34,12 @@ export function useProductStats(): ProductStatsState & { refetch: () => void } {
 
     (async () => {
       const products = await fetchNavStructureOrThrow();
-      const [stats, recentDocs] = await Promise.all([computeProductStats(products), computeRecentDocs(products)]);
+      // One existence request per product, shared by both computations.
+      const fetchSaved = savedSlugsOncePerProduct(products);
+      const [stats, recentDocs] = await Promise.all([
+        computeProductStats(products, fetchSaved),
+        computeRecentDocs(products, 6, fetchSaved),
+      ]);
       if (!cancelled) setState({ status: "ready", products, stats, recentDocs });
     })().catch((err: unknown) => {
       if (!cancelled) {

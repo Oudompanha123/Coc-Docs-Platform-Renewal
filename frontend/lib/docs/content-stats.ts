@@ -27,10 +27,42 @@ function iconFor(icon: string): StatCardData["icon"] {
  *  mount, with the live product list from a nav fetch. Throws on a backend
  *  failure rather than silently reporting every slug as unwritten — callers
  *  are expected to catch and show a real error state. */
-export async function computeProductStats(products: NavProduct[]): Promise<StatCardData[]> {
+export type SavedSlugsFetcher = (productKey: string, slugs: string[]) => Promise<Set<string>>;
+
+/**
+ * Wraps a fetcher so each product is asked about at most once per load.
+ *
+ * <p>The Overview runs {@link computeProductStats} and {@link computeRecentDocs}
+ * side by side, and the recent-docs slice is always a subset of some products'
+ * full slug lists, so without this the same products were queried twice — up
+ * to six extra round trips to the backend on every Overview visit. The first
+ * call for a product asks about all of that product's slugs; later calls reuse
+ * the answer, which is a superset of what they asked for (callers only ever
+ * test membership with `.has`).
+ */
+export function savedSlugsOncePerProduct(
+  products: NavProduct[],
+  fetchSaved: SavedSlugsFetcher = fetchSavedSlugsOrThrow,
+): SavedSlugsFetcher {
+  const pending = new Map<string, Promise<Set<string>>>();
+  const allSlugs = new Map(products.map((p) => [p.key, p.items.map((item) => item.slug)]));
+  return (productKey, slugs) => {
+    let answer = pending.get(productKey);
+    if (!answer) {
+      answer = fetchSaved(productKey, allSlugs.get(productKey) ?? slugs);
+      pending.set(productKey, answer);
+    }
+    return answer;
+  };
+}
+
+export async function computeProductStats(
+  products: NavProduct[],
+  fetchSaved: SavedSlugsFetcher = fetchSavedSlugsOrThrow,
+): Promise<StatCardData[]> {
   return Promise.all(
     products.map(async (product, i) => {
-      const saved = await fetchSavedSlugsOrThrow(
+      const saved = await fetchSaved(
         product.key,
         product.items.map((item) => item.slug),
       );
@@ -72,7 +104,11 @@ function initialsFor(label: string): string {
  *  across every product into it. One bulk existence call per distinct
  *  product represented in the slice, not one per row. Throws on a backend
  *  failure — same contract as {@link computeProductStats}. */
-export async function computeRecentDocs(products: NavProduct[], limit = 6): Promise<ContentDocRow[]> {
+export async function computeRecentDocs(
+  products: NavProduct[],
+  limit = 6,
+  fetchSaved: SavedSlugsFetcher = fetchSavedSlugsOrThrow,
+): Promise<ContentDocRow[]> {
   const flat = products.flatMap((product) => product.items.map((item) => ({ product, item })));
   const slice = flat.slice(0, limit);
 
@@ -86,7 +122,7 @@ export async function computeRecentDocs(products: NavProduct[], limit = 6): Prom
   const savedByProduct = new Map<string, Set<string>>();
   await Promise.all(
     Array.from(slugsByProduct.values()).map(async ({ product, slugs }) => {
-      savedByProduct.set(product.key, await fetchSavedSlugsOrThrow(product.key, slugs));
+      savedByProduct.set(product.key, await fetchSaved(product.key, slugs));
     }),
   );
 
